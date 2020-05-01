@@ -36,11 +36,11 @@
   缓存可以设置过期时间，redis根据时间自动进行清理。
 - setNx命令
 
-    将 key 的值设为 value ，当且仅当 key 不存在。
+`    将 key 的值设为 value ，当且仅当 key 不存在。`
     
-    若给定的 key 已经存在，则 SETNX 不做任何动作。
+    `若给定的 key 已经存在，则 SETNX 不做任何动作。`
     
-    SETNX 是『SET if Not eXists』(如果不存在，则 SET)的简写。
+    `SETNX 是『SET if Not eXists』(如果不存在，则 SET)的简写。`
 
 - lua脚本
   脚本语言，用于支持redis原子操作
@@ -64,156 +64,156 @@
 
 1、利用SETNX命令加锁
 
-        public static String set(String key, String value, long timeout) {
-            Jedis jedis = getJedis();
-            try {
-                String ret = jedis.set(key, value, "NX", "PX", timeout);
-                return ret;
-            } finally {
-                close(jedis);
-            }
-        }
+`        public static String set(String key, String value, long timeout) {`
+            `Jedis jedis = getJedis();`
+            `try {`
+                `String ret = jedis.set(key, value, "NX", "PX", timeout);`
+                `return ret;`
+            `} finally {`
+                `close(jedis);`
+            `}`
+        `}`
 
 2、实现阻塞加锁和非阻塞加锁
 
-        /**
-         * 阻塞加锁
-         */
-        public void lock() {
-            if (tryLock()) {
-                return;
-            }
-            try {
-                TimeUnit.SECONDS.sleep(1);
-            } catch (InterruptedException e) {
-                e.printStackTrace();
-            }
-            //lock
-            lock();
+     `   /**`
+         `* 阻塞加锁`
+         `*/`
+        `public void lock() {`
+            `if (tryLock()) {`
+                `return;`
+            `}`
+            `try {`
+                `TimeUnit.SECONDS.sleep(1);`
+            `} catch (InterruptedException e) {`
+                `e.printStackTrace();`
+            `}`
+            `//lock`
+            `lock();`
     
-        }
+        `}`
     
     
-        /**
-         * 基于setNx实现非阻塞锁
-         *
-         * @return
-         */
-        public boolean tryLock() {
-            String uuid = UUID.randomUUID().toString();
-            String ret = JedisUtis.set(LOCK_KEY, uuid, DEFAULT_TIME_OUT);
-            if ("OK".equals(ret)) {
-                //lock success
-                LOCAL.set(uuid);
-                return true;
-            }
-            return false;
-        }
+        `/**`
+         `* 基于setNx实现非阻塞锁`
+         `*`
+         `* @return`
+         `*/`
+        `public boolean tryLock() {`
+            `String uuid = UUID.randomUUID().toString();`
+            `String ret = JedisUtis.set(LOCK_KEY, uuid, DEFAULT_TIME_OUT);`
+            `if ("OK".equals(ret)) {`
+                `//lock success`
+                `LOCAL.set(uuid);`
+                `return true;`
+            `}`
+            `return false;`
+        `}`
     
-        public boolean tryLock(long time, TimeUnit unit){
-            String uuid = UUID.randomUUID().toString();
-            String ret = JedisUtis.set(LOCK_KEY, uuid, unit.toMillis(time));
-            if ("ok".equals(ret)) {
-                LOCAL.set(uuid);
-                //lock success
-                return true;
-            }
-            return false;
-        }
+        `public boolean tryLock(long time, TimeUnit unit){`
+            `String uuid = UUID.randomUUID().toString();`
+            `String ret = JedisUtis.set(LOCK_KEY, uuid, unit.toMillis(time));`
+            `if ("ok".equals(ret)) {`
+                `LOCAL.set(uuid);`
+                `//lock success`
+                `return true;`
+            `}`
+            `return false;`
+        `}`
 
 3、解锁
 
 解锁的同时需要去检查值是否与加锁的值相同，不相同则不允许解锁，这里是通过ThreadLocal传加锁产生的uuid
 
-        /**
-         * unlock
-         * 执行lua脚本，保证原子性
-         */
-        public void unlock() {
-            release();
-        }
+    `    /**`
+         `* unlock`
+         `* 执行lua脚本，保证原子性`
+         `*/`
+        `public void unlock() {`
+            `release();`
+        `}`
     
-        private void release() {
-            String script = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
-            JedisUtis.remove(LOCK_KEY, script, LOCAL.get());
-        }
+        `private void release() {`
+            `String script = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";`
+            `JedisUtis.remove(LOCK_KEY, script, LOCAL.get());`
+        `}`
 
 ## 场景验证
 
 12306售票是并发学习中经典案例，还是拿这个举例，比如有100 tickets，有多个售票窗口同时售票，怎么保证不被重复卖
 
-    /**
-     * 线程不安全示例
-     *
-     * @author Qi.qingshan
-     * @date 2020/5/1
-     */
-    public class SaleTicket implements Runnable {
+  `  /**`
+     `* 线程不安全示例`
+     `*`
+     `* @author Qi.qingshan`
+     `* @date 2020/5/1`
+     `*/`
+    `public class SaleTicket implements Runnable {`
     
-        private int tickets = 100;
+        `private int tickets = 100;`
     
-        public void run() {
-            for (; ; ) {
-              sale();
-              if (tickets < 0) break;
-             }
-           }
-        }
+        `public void run() {`
+            `for (; ; ) {`
+              `sale();`
+              `if (tickets < 0) break;`
+             `}`
+           `}`
+        `}`
     
-        /**
-         * 售票
-         */
-        private void sale() {
-            if (tickets > 0) {
-                tickets--;
-                System.out.println(Thread.currentThread().getName() + " - 在售第" + (100 - tickets) + "票 :: 剩余" + (tickets));
-            }
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
+        `/**`
+         `* 售票`
+         `*/`
+        `private void sale() {`
+            `if (tickets > 0) {`
+                `tickets--;`
+                `System.out.println(Thread.currentThread().getName() + " - 在售第" + (100 - tickets) + "票 :: 剩余" + (tickets));`
+            `}`
+            `try {`
+                `Thread.sleep(100);`
+            `} catch (InterruptedException e) {`
     
-            }
-        }
-    }
+            `}`
+        `}`
+    `}`
 # # 
 测试类
 
-    /**
-     * @author Qi.qingshan
-     * @date 2020/5/1
-     */
-    public class SaleTicketTest {
+   ` /**`
+     `* @author Qi.qingshan`
+     `* @date 2020/5/1`
+     `*/`
+    `public class SaleTicketTest {`
     
-        BlockingDeque queue = new LinkedBlockingDeque(100);
+        `BlockingDeque queue = new LinkedBlockingDeque(100);`
     
-        private ThreadPoolExecutor executor = new ThreadPoolExecutor(10, 50, 100, TimeUnit.SECONDS, queue);
+        `private ThreadPoolExecutor executor = new ThreadPoolExecutor(10, 50, 100, TimeUnit.SECONDS, queue);`
     
-        @Test
-        public void testSaleTickets() throws IOException {
-            SaleTicket saleTicket = new SaleTicket();
-            executor.execute(new Thread(saleTicket, "售票员001"));
-            executor.execute(new Thread(saleTicket, "售票员002"));
-            executor.execute(new Thread(saleTicket, "售票员003"));
-            executor.execute(new Thread(saleTicket, "售票员004"));
-            System.in.read();
-        }
-    }
+        `@Test`
+        `public void testSaleTickets() throws IOException {`
+            `SaleTicket saleTicket = new SaleTicket();`
+            `executor.execute(new Thread(saleTicket, "售票员001"));`
+            `executor.execute(new Thread(saleTicket, "售票员002"));`
+            `executor.execute(new Thread(saleTicket, "售票员003"));`
+            `executor.execute(new Thread(saleTicket, "售票员004"));`
+            `System.in.read();`
+        `}`
+    `}`
 
 
 
 存在重复售票情况，改用redisLock,调整核心代码
 
-        public void run() {
-            for (; ; ) {
-                lock.lock();
-                try {
-                    sale();
-                    if (tickets < 0) break;
-                } finally {
-                    lock.unlock();
-                }
-            }
-        }
+`        public void run() {`
+            `for (; ; ) {`
+                `lock.lock();`
+                `try {`
+                    `sale();`
+                    `if (tickets < 0) break;`
+                `} finally {`
+                    `lock.unlock();`
+                `}`
+            `}`
+        `}`
 
 执行结果如下
 
